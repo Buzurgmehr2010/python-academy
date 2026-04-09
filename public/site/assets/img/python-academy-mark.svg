@@ -1,0 +1,21 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="pa-bg" x1="40" y1="28" x2="214" y2="228" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1C2752"/>
+      <stop offset="1" stop-color="#0F1631"/>
+    </linearGradient>
+    <linearGradient id="pa-cyan" x1="58" y1="54" x2="132" y2="150" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#43D7F6"/>
+      <stop offset="1" stop-color="#1890E8"/>
+    </linearGradient>
+    <linearGradient id="pa-gold" x1="126" y1="118" x2="208" y2="210" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD66B"/>
+      <stop offset="1" stop-color="#F3A93B"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="url(#pa-bg)"/>
+  <rect x="55" y="49" width="79" height="121" rx="36" transform="rotate(36 55 49)" fill="url(#pa-cyan)"/>
+  <rect x="120" y="108" width="79" height="121" rx="36" transform="rotate(36 120 108)" fill="url(#pa-gold)"/>
+  <path d="M95.5 86C105.165 86 113 93.835 113 103.5C113 113.165 105.165 121 95.5 121C85.835 121 78 113.165 78 103.5C78 93.835 85.835 86 95.5 86Z" fill="#0F1631" fill-opacity="0.22"/>
+  <path d="M160.5 151C170.165 151 178 158.835 178 168.5C178 178.165 170.165 186 160.5 186C150.835 186 143 178.165 143 168.5C143 158.835 150.835 151 160.5 151Z" fill="#0F1631" fill-opacity="0.18"/>
+</svg>
