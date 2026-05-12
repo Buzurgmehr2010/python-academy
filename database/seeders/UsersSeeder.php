@@ -2,18 +2,24 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use App\Models\User;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
 class UsersSeeder extends Seeder
 {
+    public const SEEDED_USER_EMAIL = 'admin@python-academy.test';
+
     public function run(): void
     {
+        User::query()
+            ->where('email', 'user@test.com')
+            ->delete();
+
         User::firstOrCreate(
-            ['email' => 'user@test.com'],
+            ['email' => self::SEEDED_USER_EMAIL],
             [
-                'name' => 'Test User',
+                'name' => 'Python Academy Admin',
                 'password' => Hash::make('password'),
             ]
         );

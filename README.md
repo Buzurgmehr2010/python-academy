@@ -21,6 +21,46 @@ Laravel is a web application framework with expressive, elegant syntax. We belie
 
 Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
+## Python Sandbox
+
+The `/sandbox` page now executes Python on the Laravel backend via `POST /sandbox/run`.
+It also exposes `POST /sandbox/assist` for Gemini-powered code help inside the sandbox UI.
+
+Configuration lives in `config/sandbox.php`:
+
+- `PYTHON_SANDBOX_DRIVER=auto`
+- `PYTHON_SANDBOX_COMMAND="python3 {code_path}"`
+- `PYTHON_SANDBOX_TIMEOUT=5`
+- `PYTHON_SANDBOX_WORKDIR=/absolute/path/to/storage/app/sandbox`
+- `PYTHON_SANDBOX_NSJAIL_BINARY=nsjail`
+- `PYTHON_SANDBOX_NSJAIL_PYTHON=/usr/bin/python3`
+
+`auto` uses `nsjail` on Linux when the binary is available, otherwise it falls back to the local command driver.
+
+For local development, `python3 {code_path}` is enough.
+
+For production, the app now supports `nsjail` directly. This is the recommended open-source sandbox for this project because it provides Linux namespace isolation, resource limits, and seccomp support through a single binary.
+
+Example production settings:
+
+```bash
+PYTHON_SANDBOX_DRIVER=nsjail
+PYTHON_SANDBOX_NSJAIL_BINARY=nsjail
+PYTHON_SANDBOX_NSJAIL_PYTHON=/usr/bin/python3
+PYTHON_SANDBOX_TIMEOUT=5
+PYTHON_SANDBOX_NSJAIL_MEMORY_MB=256
+```
+
+Gemini assistant settings:
+
+```bash
+GEMINI_API_KEY=your_key_here
+GEMINI_MODEL=gemini-2.5-flash
+GEMINI_CODE_EXECUTION=true
+```
+
+The Gemini integration uses the installed `google-gemini-php/client` package and can optionally enable Gemini's own code execution tool for reasoning.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.

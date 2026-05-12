@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    'gemini' => [
+        'api_key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
+        'code_execution' => filter_var(env('GEMINI_CODE_EXECUTION', true), FILTER_VALIDATE_BOOL),
+    ],
+
 ];

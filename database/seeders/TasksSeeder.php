@@ -2,23 +2,44 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use App\Models\Task;
 use App\Models\Lesson;
+use App\Models\Task;
+use Illuminate\Database\Seeder;
 
 class TasksSeeder extends Seeder
 {
     public function run(): void
     {
+        $taskTemplate = [
+            'description' => 'Выполни практическое задание по материалам урока. Покажи рабочее решение, учти основные граничные случаи и кратко объясни ход решения.',
+            'difficulty' => 'medium',
+        ];
+
         foreach (Lesson::all() as $lesson) {
-            Task::firstOrCreate(
-                ['lesson_id' => $lesson->id, 'title' => 'Задача 1'],
-                ['description' => 'Описание задачи 1', 'difficulty' => 'easy']
-            );
-            Task::firstOrCreate(
-                ['lesson_id' => $lesson->id, 'title' => 'Задача 2'],
-                ['description' => 'Описание задачи 2', 'difficulty' => 'medium']
-            );
+            $attributes = [
+                'lesson_id' => $lesson->id,
+                'title' => 'Задание к уроку: '.$lesson->title,
+                'description' => $taskTemplate['description'],
+                'difficulty' => $taskTemplate['difficulty'],
+            ];
+
+            $task = Task::query()
+                ->where('lesson_id', $lesson->id)
+                ->orderBy('id')
+                ->first();
+
+            if ($task) {
+                $task->update($attributes);
+
+                Task::query()
+                    ->where('lesson_id', $lesson->id)
+                    ->whereKeyNot($task->id)
+                    ->delete();
+
+                continue;
+            }
+
+            Task::create($attributes);
         }
     }
 }
