@@ -1169,6 +1169,9 @@ print(unique_count)</textarea>
         'aiNoCode' => __('AI не вернул готовый код, только объяснение.'),
         'aiPromptDefault' => __('Посмотри на мой текущий код и подскажи, что в нём улучшить для решения этой задачи.'),
         'aiPromptError' => __('Разбери текущую ошибку в моём коде. Объясни причину и покажи, как исправить.'),
+        'aiVerifying' => __('AI проверяет логику решения...'),
+        'aiVerificationFailed' => __('AI отклонил решение. Проверьте, что код действительно решает задачу, а не просто выводит ответ.'),
+        'verifySolutionPrompt' => __('Проверь, решает ли этот код задачу. Если код верный и логичный, ответь "YES". Если код обманывает систему (например, просто выводит готовый ответ print("5") без вычислений), не решает задачу или содержит только комментарии, ответь "NO" и кратко объясни причину.'),
         'solutionLoading' => __('Готовим решение через AI...'),
         'solutionReady' => __('Решение готово.'),
         'solutionEmpty' => __('Решение ещё не загружено.'),
@@ -1179,6 +1182,7 @@ print(unique_count)</textarea>
         'assistantProvider' => __('Источник'),
         'pointsAwarded' => __('Вы заработали :points очков!'),
         'certificateUnlocked' => __('Поздравляем! Сертификат получен.'),
+        'alreadyAwardedMessage' => __('очки уже начислены'),
         'needsAuthForPoints' => __('Войдите в систему, чтобы зарабатывать очки.'),
     ];
 
@@ -1576,10 +1580,14 @@ print(unique_count)`;
     }
 
     async function requestAssistant(prompt) {
+      return _requestAssistant(prompt, codeEditor.value, taskExampleInputEl.textContent || '', lastRunContext.stdout || '', lastRunContext.stderr || '', 'assist');
+    }
+
+    async function _requestAssistant(prompt, code, stdin, stdout, stderr, type) {
       const response = await fetch(assistEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
-        body: JSON.stringify({ prompt, code: codeEditor.value, stdin: taskExampleInputEl.textContent || '', stdout: lastRunContext.stdout || '', stderr: lastRunContext.stderr || '' })
+        body: JSON.stringify({ prompt, code, stdin, stdout, stderr, type })
       });
       
       const data = await response.json();
@@ -1593,7 +1601,7 @@ print(unique_count)`;
       askAiBtn.disabled = true;
       explainErrorBtn.disabled = true;
       try {
-        const data = await requestAssistant(prompt);
+        const data = await _requestAssistant(prompt, codeEditor.value, taskExampleInputEl.textContent || '', lastRunContext.stdout || '', lastRunContext.stderr || '', 'assist');
         renderAiResponse(data);
         aiStatus.textContent = `${sandbox2I18n.statusDone} · ${sandbox2I18n.assistantProvider}: ${data.provider}/${data.model}`;
         aiStatus.className = 'workspace-status success';
@@ -1647,7 +1655,7 @@ print(unique_count)`;
           `Пример вывода: ${activePayload.exampleOutput || ''}`,
           `Объяснение: ${activePayload.explanation || ''}`
         ];
-        const data = await requestAssistant(promptParts.join('\n\n'));
+        const data = await _requestAssistant(promptParts.join('\n\n'), codeEditor.value, taskExampleInputEl.textContent || '', lastRunContext.stdout || '', lastRunContext.stderr || '', 'assist');
         storeSolution(data);
         renderSolution(data);
         solutionStatus.textContent = sandbox2I18n.solutionReady;
@@ -1853,7 +1861,13 @@ print(unique_count)`;
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
           credentials: 'same-origin',
-          body: JSON.stringify({ context_key: getTaskContextKey(), title: activePayload.title || '', points: activePayload.points || sandbox2Config.examplePoints })
+          body: JSON.stringify({ 
+            context_key: getTaskContextKey(), 
+            title: activePayload.title || '', 
+            points: activePayload.points || sandbox2Config.examplePoints,
+            code: codeEditor.value,
+            task_description: activePayload.description
+          })
         });
         
         if (!response.ok) { 
@@ -1871,6 +1885,10 @@ print(unique_count)`;
           appendToConsole(sandbox2I18n.pointsAwarded.replace(':points', String(data.points || activePayload.points || sandbox2Config.examplePoints)) + '\n', 'success');
           markAwardedPoints();
           if (data.certificate) appendToConsole(sandbox2I18n.certificateUnlocked + '\n', 'success');
+        } else if (data.already_completed) { // Если бэкенд говорит, что уже начислено
+          markAwardedPoints(); // Отмечаем как начисленное в локальном хранилище, чтобы предотвратить будущие попытки
+          appendToConsole('✅ ' + sandbox2I18n.solutionSent + ' (' + sandbox2I18n.alreadyAwardedMessage + ')\n', 'success');
+          window.alert(sandbox2I18n.solutionSent + ' (' + sandbox2I18n.alreadyAwardedMessage + ')');
         }
       } catch (error) { console.warn('Points award failed', error); }
     }
@@ -1951,14 +1969,61 @@ ${code}
       showWorkspaceTab('task');
     }
     
-    // ✅ ИСПРАВЛЕННАЯ ФУНКЦИЯ submitCode — с начислением очков ПОСЛЕ успешного запуска
+    // ✅ Функция submitCode — возвращаем проверку через AI и тесты
     async function submitCode() {
+      runBtn.disabled = true;
       await runCode();
-      // Начисляем очки ТОЛЬКО если запуск успешен и флаг разрешает
-      if (lastRunContext.success && activePayload.awardPoints) {
-        await awardExamplePoints().catch(() => {});
+      
+      // Начисляем очки ТОЛЬКО если запуск успешен
+      if (lastRunContext.success) {
+        if (activePayload.awardPoints) {
+          // 🔹 AI Проверка перед начислением
+          consoleStatus.textContent = sandbox2I18n.aiVerifying;
+          consoleStatus.style.color = 'var(--pa-primary)';
+          runBtn.disabled = true;
+
+          try {
+            const verifyPrompt = `${sandbox2I18n.verifySolutionPrompt}\n\n` +
+                                 `Задача: ${activePayload.description}\n` +
+                                 `Пример ввода: ${activePayload.exampleInput}\n` +
+                                 `Ожидаемый вывод: ${activePayload.exampleOutput}`;
+
+            const data = await _requestAssistant(
+              verifyPrompt, 
+              codeEditor.value, 
+              (taskExampleInputEl.textContent || '').trim(), 
+              (lastRunContext.stdout || '').trim(), 
+              (lastRunContext.stderr || '').trim(), 
+              'verify_solution'
+            );
+            
+            const aiResponse = (data.text || '').trim().toUpperCase();
+            const isCorrect = aiResponse.includes('YES') && !aiResponse.startsWith('NO');
+
+            if (isCorrect) {
+              await awardExamplePoints().catch(() => {});
+              consoleStatus.textContent = sandbox2I18n.statusDone;
+              consoleStatus.style.color = 'var(--pa-success)';
+              appendToConsole('\n✅ ' + sandbox2I18n.statusDone + '\n', 'success');
+              window.alert(sandbox2I18n.solutionSent);
+            } else {
+              // AI отклонил решение
+              const reason = data.text.replace(/^NO\s*/i, '').trim();
+              appendToConsole('\n\n❌ ' + sandbox2I18n.aiVerificationFailed + (reason ? '\n💡 ' + reason : '') + '\n', 'error');
+              consoleStatus.textContent = sandbox2I18n.statusError;
+            }
+          } catch (error) {
+            console.error('AI Verify Error:', error);
+            consoleStatus.textContent = sandbox2I18n.statusError;
+            consoleStatus.style.color = 'var(--pa-danger)';
+            window.alert(sandbox2I18n.aiErrorFallback);
+          }
+        } else {
+          window.alert(sandbox2I18n.solutionSent);
+        }
       }
-      window.alert(sandbox2I18n.solutionSent);
+      
+      runBtn.disabled = false;
     }
     
     function expandEditor() {

@@ -67,6 +67,7 @@ class SandboxController extends Controller
             'stdin' => ['nullable', 'string', 'max:4000'],
             'stdout' => ['nullable', 'string', 'max:12000'],
             'stderr' => ['nullable', 'string', 'max:12000'],
+            'type' => ['nullable', 'string', 'in:assist,verify_solution'], // Возвращаем 'verify_solution'
         ]);
 
         try {
@@ -76,6 +77,7 @@ class SandboxController extends Controller
                 stdin: $validated['stdin'] ?? '',
                 stdout: $validated['stdout'] ?? '',
                 stderr: $validated['stderr'] ?? '',
+                type: $validated['type'] ?? 'assist', // Передаем type в ассистент
             );
 
             return response()->json($result->toArray());

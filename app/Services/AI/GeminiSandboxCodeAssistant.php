@@ -23,6 +23,7 @@ class GeminiSandboxCodeAssistant implements SandboxCodeAssistant
         string $stdin = '',
         string $stdout = '',
         string $stderr = '',
+        string $type = 'assist', // Добавляем параметр type
     ): CodeAssistantResult {
         if (blank($this->apiKey)) {
             throw new RuntimeException('Gemini API key is not configured. Set GEMINI_API_KEY in .env.');
@@ -30,17 +31,27 @@ class GeminiSandboxCodeAssistant implements SandboxCodeAssistant
 
         $client = \Gemini::client($this->apiKey);
 
-        $model = $client
-            ->generativeModel(model: $this->model)
-            ->withSystemInstruction(Content::parse(implode("\n", [
+        if ($type === 'verify_solution') {
+            $systemInstruction = implode("\n", [
+                'Ты эксперт по Python-коду. Твоя задача — быстро и точно определить, решает ли предоставленный код задачу.',
+                'Отвечай только "YES" или "NO", затем подробно объясни причину, если ответ "NO".',
+                'Не генерируй код, только текст.',
+                'Отвечай только на русском языке.',
+            ]);
+        } else {
+            $systemInstruction = implode("\n", [
                 'Ты помощник в песочнице Python Academy.',
                 'Отвечай только на русском языке.',
                 'Будь практичным: сначала объясни проблему, затем дай шаги исправления.',
                 'Если уместно, покажи исправленный код в markdown-блоке ```python.',
                 'Если контекста недостаточно, честно скажи, чего не хватает.',
-            ])))
+            ]);
+        }
+
+        $model = $client->generativeModel(model: $this->model)
+            ->withSystemInstruction(Content::parse($systemInstruction))
             ->withGenerationConfig(new GenerationConfig(
-                maxOutputTokens: 900,
+                maxOutputTokens: 4096,
                 temperature: 0.2,
             ));
 
@@ -48,36 +59,48 @@ class GeminiSandboxCodeAssistant implements SandboxCodeAssistant
             $model->withTool(new Tool(codeExecution: CodeExecution::from()));
         }
 
-        $response = $model->generateContent($this->buildPrompt(
+        $promptContent = $this->buildPrompt(
             prompt: $prompt,
             code: $code,
             stdin: $stdin,
             stdout: $stdout,
             stderr: $stderr,
-        ));
+            type: $type, // Передаем type в buildPrompt
+        );
+
+        $response = $model->generateContent($promptContent);
 
         $candidate = $response->candidates[0] ?? null;
-        $parts = $candidate?->content->parts ?? [];
+        $geminiParts = $candidate?->content->parts ?? [];
 
-        $textParts = [];
+        $finalTextParts = [];
         $generatedCode = [];
         $executionOutput = [];
 
-        foreach ($parts as $part) {
+        foreach ($geminiParts as $part) {
             if ($part->text !== null && trim($part->text) !== '') {
-                $textParts[] = trim($part->text);
+                $currentText = trim($part->text);
+                // Извлекаем блоки кода из текстовых частей и добавляем их в generatedCode
+                $currentText = preg_replace_callback('/```(?:python|py)?\s*\n([\s\S]*?)```/i', function ($matches) use (&$generatedCode) {
+                    $generatedCode[] = trim($matches[1]);
+                    return ''; // Удаляем блок кода из текста
+                }, $currentText);
+
+                if (trim($currentText) !== '') {
+                    $finalTextParts[] = trim($currentText);
+                }
             }
 
             if ($part->executableCode !== null) {
                 $generatedCode[] = $part->executableCode->code;
             }
 
-            if ($part->codeExecutionResult !== null && trim($part->codeExecutionResult->output) !== '') {
+            if ($part->codeExecutionResult !== null && $part->codeExecutionResult->output !== null && trim($part->codeExecutionResult->output) !== '') {
                 $executionOutput[] = trim($part->codeExecutionResult->output);
             }
         }
 
-        $text = trim(implode("\n\n", $textParts));
+        $text = trim(implode("\n\n", $finalTextParts));
 
         if ($text === '') {
             $text = 'Gemini не вернул текстовое объяснение. Попробуйте уточнить вопрос к коду.';
@@ -89,6 +112,7 @@ class GeminiSandboxCodeAssistant implements SandboxCodeAssistant
             executionOutput: $executionOutput,
             provider: 'gemini',
             model: $response->modelVersion ?? $this->model,
+            type: $type, // Передаем type в CodeAssistantResult
         );
     }
 
@@ -98,6 +122,7 @@ class GeminiSandboxCodeAssistant implements SandboxCodeAssistant
         string $stdin,
         string $stdout,
         string $stderr,
+        string $type = 'assist', // Добавляем параметр type
     ): string {
         return implode("\n\n", [
             'Запрос пользователя:',
@@ -110,7 +135,7 @@ class GeminiSandboxCodeAssistant implements SandboxCodeAssistant
             "```text\n".($stdout !== '' ? $stdout : '<empty>')."\n```",
             'stderr:',
             "```text\n".($stderr !== '' ? $stderr : '<empty>')."\n```",
-            'Нужен ответ как от наставника: коротко, ясно, с конкретным исправлением.',
+            'Нужен ответ как от наставника: подробно, ясно, с конкретным исправлением и разбором ошибок.',
         ]);
     }
 }

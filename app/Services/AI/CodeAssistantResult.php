@@ -14,6 +14,7 @@ readonly class CodeAssistantResult
         public array $executionOutput,
         public string $provider,
         public string $model,
+        public string $type, // Добавляем type
     ) {}
 
     public function toArray(): array
@@ -24,6 +25,7 @@ readonly class CodeAssistantResult
             'execution_output' => $this->executionOutput,
             'provider' => $this->provider,
             'model' => $this->model,
+            'type' => $this->type,
         ];
     }
 }

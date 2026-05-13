@@ -101,7 +101,7 @@ class TrainerController extends Controller
             ]);
         }
 
-        // 🔒 2. Проверка: есть ли тесты для этой задачи
+        //  2. Проверка: есть ли тесты для этой задачи
         $tests = self::TASK_TESTS[$taskId] ?? [];
         if (empty($tests)) {
             Log::warning("No tests configured for task {$taskId}");
@@ -111,32 +111,28 @@ class TrainerController extends Controller
             ], 500);
         }
 
-        // 🔒 3. Запуск кода в безопасной среде (см. Шаг 2)
+        // 🔒 3. Запуск кода в безопасной среде
         $executionResult = $this->executeUserCode($userCode, $tests);
 
         // 🔒 4. Если все тесты прошли — начисляем очки
         if ($executionResult['all_tests_passed']) {
             DB::transaction(function () use ($userId, $taskId, $executionResult) {
-                // Записываем факт награждения (идемпотентно)
                 DB::table('trainer_awards')->updateOrInsert(
                     ['user_id' => $userId, 'task_id' => $taskId],
                     [
                         'awarded' => true,
                         'points' => 10,
-                        'execution_time_ms' => $executionResult['total_time_ms'] ?? null,
                         'attempt_count' => DB::raw('attempt_count + 1'),
                         'updated_at' => now(),
                         'created_at' => DB::raw('COALESCE(created_at, NOW())'),
                     ]
                 );
 
-                // Обновляем общий счёт пользователя
                 DB::table('users')
                     ->where('id', $userId)
                     ->increment('points', 10);
             });
 
-            // 🔒 5. Возвращаем клиенту "токен" для обновления интерфейса
             return response()->json([
                 'success' => true,
                 'points_awarded' => 10,
@@ -146,16 +142,13 @@ class TrainerController extends Controller
             ]);
         }
 
-        // ❌ Тесты не прошли — возвращаем детали для отладки
+        // ❌ Тесты не прошли
         return response()->json([
             'success' => false,
             'error' => $executionResult['error'] ?? 'Tests failed',
-            'failed_test' => $executionResult['failed_test'] ?? null,
-            'expected' => $executionResult['expected'] ?? null,
-            'got' => $executionResult['got'] ?? null,
             'tests_passed' => $executionResult['passed_count'] ?? 0,
             'tests_total' => $executionResult['total_count'] ?? count($tests),
-        ], 200); // 200, т.к. это не ошибка сервера, а ожидаемый результат
+        ], 200);
     }
 
     /**
